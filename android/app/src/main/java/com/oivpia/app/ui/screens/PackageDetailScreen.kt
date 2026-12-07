@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -105,7 +106,7 @@ fun PackageDetailScreen(
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                horizontal = 20.dp, top = 12.dp, bottom = 190.dp
+                start = 20.dp, top = 12.dp, end = 20.dp, bottom = 190.dp
             ),
         ) {
             item {
@@ -268,7 +269,7 @@ fun PackageDetailScreen(
                     Switch(
                         checked = state.skipBackup,
                         onCheckedChange = { checked ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextInsert)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             if (checked) skipConfirm = true else onSkipBackup(false)
                         },
                         colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Mint),

@@ -95,7 +95,7 @@ fun OivsSelectionScreen(
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                horizontal = 20.dp, top = 12.dp, bottom = 180.dp,
+                start = 20.dp, top = 12.dp, end = 20.dp, bottom = 180.dp,
             ),
         ) {
             item {
@@ -145,7 +145,7 @@ fun OivsSelectionScreen(
                         contentPath = contentPath,
                         rootPath = rootPath,
                         onToggle = { checked ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextInsert)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggleModule(module.id, checked)
                         },
                     )
@@ -160,7 +160,7 @@ fun OivsSelectionScreen(
                         contentPath = contentPath,
                         rootPath = rootPath,
                         onChoose = { optionId ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextInsert)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onChooseOption(group.id, optionId)
                         },
                     )

@@ -66,7 +66,7 @@ fun InstallScreen(
     LaunchedEffect(install) {
         when (install) {
             is InstallState.Success -> haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            is InstallState.Failed -> haptic.performHapticFeedback(HapticFeedbackType.TextInsert)
+            is InstallState.Failed -> haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             else -> Unit
         }
     }

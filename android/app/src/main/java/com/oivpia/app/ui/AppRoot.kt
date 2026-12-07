@@ -100,7 +100,7 @@ fun AppRoot(
     }
 
     BackHandler(enabled = state.screen !is Screen.Home) {
-        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextInsert)
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
         vm.goBack()
     }
 
@@ -189,7 +189,7 @@ fun AppRoot(
             exit = slideOutVertically { it / 2 } + fadeOut(),
         ) {
             GlassNavBar(selected = tab.coerceAtLeast(0)) { index ->
-                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextInsert)
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                 vm.navigate(
                     when (index) {
                         0 -> Screen.Home

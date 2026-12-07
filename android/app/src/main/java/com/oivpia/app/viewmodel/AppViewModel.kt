@@ -453,7 +453,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
             if (index >= 0 && cursor.moveToFirst()) return cursor.getString(index)
         }
-        return runCatching { DocumentsContract.getDocumentName(uri) }.getOrNull()
+        return uri.lastPathSegment
     }
 
     private fun loadRecents(): List<RecentPackage> {

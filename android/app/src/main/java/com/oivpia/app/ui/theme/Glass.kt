@@ -1,6 +1,5 @@
 package com.oivpia.app.ui.theme
 
-import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
@@ -55,7 +54,7 @@ import androidx.compose.ui.unit.dp
 
 @RequiresApi(Build.VERSION_CODES.S)
 private fun Modifier.ambientBlur(radius: Float): Modifier = graphicsLayer {
-    renderEffect = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
+    alpha = 0.72f
 }
 
 @Composable
