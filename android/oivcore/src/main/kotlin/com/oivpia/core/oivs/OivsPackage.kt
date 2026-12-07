@@ -339,9 +339,9 @@ class OivsPackage(
         }
 
         private fun forEachElement(node: Element, action: (Element) -> Unit) {
-            val children: NodeList = node.childNodes
+            val children = node.childNodes
             for (i in 0 until children.length) {
-                val child: Node = children.item(i)
+                val child = children.item(i)
                 if (child is Element) action(child)
             }
         }

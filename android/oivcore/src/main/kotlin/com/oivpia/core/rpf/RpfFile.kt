@@ -455,7 +455,7 @@ class RpfFile(private val filePath: File) {
             val temp = mutableListOf<RpfEntry>()
             temp.addAll(item.directories)
             temp.addAll(item.files)
-            temp.sortWith(compareBy<String> { it.name })
+            temp.sortWith(compareBy<RpfEntry> { it.name })
             for (e in temp) {
                 list.add(e)
                 if (e is RpfDirectoryEntry) stack.add(e)
@@ -965,9 +965,9 @@ class RpfFile(private val filePath: File) {
             val prepared = prepareFileEntry(
                 dir, name, size, payloadSize, header, compress, overwrite)
             val owner = prepared.entry.owner
+            var written = 0L
             synchronized(owner.lock) {
                 owner.randomAccess.seek(prepared.start)
-                var written = 0L
                 if (deflated != null) {
                     owner.randomAccess.write(deflated)
                     written = deflated.size.toLong()
