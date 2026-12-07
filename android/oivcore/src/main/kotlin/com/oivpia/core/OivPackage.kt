@@ -234,14 +234,7 @@ class OivPackage(
 
         /** Parses assembly.xml. Exposed so synthetic/Super-OIV packages can reuse it. */
         fun parseAssemblyXml(file: File, metadata: OivMetadata, operations: MutableList<OivOperation>) {
-            val factory = DocumentBuilderFactory.newInstance().apply {
-                isNamespaceAware = true
-                setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
-                runCatching { setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "") }
-                runCatching { setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "") }
-                isExpandEntityReferences = false
-            }
-            val doc = factory.newDocumentBuilder().parse(file)
+            val doc = XmlText.parse(file, "assembly.xml")
             val root = doc.documentElement
             if (root == null || !root.localName.equals("package", ignoreCase = true)) {
                 throw IOException("Invalid assembly.xml: root element must be 'package'")

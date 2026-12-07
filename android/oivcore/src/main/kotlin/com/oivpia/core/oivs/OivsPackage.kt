@@ -1,6 +1,7 @@
 package com.oivpia.core.oivs
 
 import com.oivpia.core.OivPackage
+import com.oivpia.core.XmlText
 import com.oivpia.core.model.OivAddOperation
 import com.oivpia.core.model.OivMetadata
 import com.oivpia.core.model.OivOperation
@@ -12,7 +13,6 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.Locale
 import java.util.zip.ZipFile
-import javax.xml.parsers.DocumentBuilderFactory
 
 /** A media preview declared by a module or option in super.xml. */
 data class OivsMedia(
@@ -160,9 +160,11 @@ class OivsPackage(
             }
             try {
                 extractZip(archive, workDir)
-                val manifest = File(workDir, "super.xml")
-                if (!manifest.isFile) throw IOException("super.xml not found in .oivs package")
-                val doc = parseXml(manifest)
+                val manifest = File(workDir, "super.xml").takeIf { it.isFile }
+                    ?: workDir.walkTopDown()
+                        .firstOrNull { it.isFile && it.name.equals("super.xml", ignoreCase = true) }
+                    ?: throw IOException("super.xml not found in .oivs package")
+                val doc = XmlText.parse(manifest, "super.xml")
                 val root = doc.documentElement
                     ?: throw IOException("Invalid super.xml: empty document")
                 if (!root.localName.equals("superpackage", ignoreCase = true)) {
@@ -207,13 +209,15 @@ class OivsPackage(
                     }
                 }
 
-                val iconFile = File(workDir, "icon.png")
+                val iconFile = File(manifest.parentFile, "icon.png").takeIf { it.isFile }
+                    ?: File(workDir, "icon.png")
                 val icon = if (iconFile.isFile) iconFile.readBytes() else null
                 return OivsPackage(
                     metadata = metadata,
                     modules = modules.map { it.module },
                     groups = groups.map { it.group },
-                    contentPath = File(workDir, "content"),
+                    contentPath = File(manifest.parentFile, "content").takeIf { it.isDirectory }
+                        ?: File(workDir, "content"),
                     rootPath = workDir,
                     icon = icon,
                 )
@@ -225,14 +229,6 @@ class OivsPackage(
 
         private class OivModuleHolder(val module: OivsModule)
         private class GroupHolder(val group: OivsGroup)
-
-        private fun parseXml(file: File): Document {
-            val factory = DocumentBuilderFactory.newInstance().apply {
-                isNamespaceAware = true
-                isIgnoringComments = true
-            }
-            return factory.newDocumentBuilder().parse(file)
-        }
 
         private fun extractZip(archive: File, target: File) {
             ZipFile(archive).use { zip ->
