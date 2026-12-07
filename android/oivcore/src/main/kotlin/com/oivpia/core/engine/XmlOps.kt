@@ -231,12 +231,17 @@ internal object OivEdits {
             return
         }
         val wrap = listOf(doc.createTextNode("\r\n\t\t")) + nodes + listOf(doc.createTextNode("\r\n\t"))
-        for (n in wrap) {
-            when {
-                mode.equals("First", ignoreCase = true) -> container.insertBefore(n, container.firstChild)
-                mode.equals("Before", ignoreCase = true) -> container.insertBefore(n, target)
-                mode.equals("After", ignoreCase = true) -> container.insertBefore(n, target.nextSibling)
-                else -> container.appendChild(n)
+        if (mode.equals("First", ignoreCase = true)) {
+            // Insert every node before the same reference so the original order is kept.
+            val first = container.firstChild
+            for (n in wrap) container.insertBefore(n, first)
+        } else {
+            for (n in wrap) {
+                when {
+                    mode.equals("Before", ignoreCase = true) -> container.insertBefore(n, target)
+                    mode.equals("After", ignoreCase = true) -> container.insertBefore(n, target.nextSibling)
+                    else -> container.appendChild(n)
+                }
             }
         }
         log("  Added ${mode.lowercase()} ${op.xpath}: ${preview(op.content.trim())}")

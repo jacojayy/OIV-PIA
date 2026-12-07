@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="glass_bg">#F4F1FB</color>
-    <color name="glass_accent">#6C5CE7</color>
+    <color name="glass_bg">#F6F3FF</color>
+    <color name="glass_accent">#7B5CFF</color>
 </resources>

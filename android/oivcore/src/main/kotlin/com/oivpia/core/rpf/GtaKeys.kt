@@ -38,6 +38,10 @@ object GtaKeys {
     /** AES-256 key recovered from the game executable. */
     var pcAesKey: ByteArray? = null
 
+    /** Root label of the game folder the key was derived from. */
+    var loadedRoot: String? = null
+        private set
+
     internal var ngKeys: Array<ByteArray>? = null
         private set
     internal var ngDecryptTables: Array<Array<UIntArray>>? = null
@@ -67,6 +71,7 @@ object GtaKeys {
                     searchHashes(exe, listOf(aes))
                     pcAesKey = aes.found
                         ?: throw IOException("AES key not found in the game executable")
+                loadedRoot = gameFs.rootLabel
                 }
                 log("Complete.")
             } catch (e: IOException) {

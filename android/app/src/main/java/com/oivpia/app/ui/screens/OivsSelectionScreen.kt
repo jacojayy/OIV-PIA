@@ -45,6 +45,7 @@ import com.oivpia.app.ui.theme.GlassTopBar
 import com.oivpia.app.ui.theme.Mint
 import com.oivpia.app.ui.theme.PrimaryButton
 import com.oivpia.app.ui.theme.SectionHeader
+import com.oivpia.app.ui.theme.Sky
 import com.oivpia.app.ui.theme.StatusChip
 import com.oivpia.app.viewmodel.AppUiState
 import com.oivpia.core.oivs.OivsGroup
@@ -116,7 +117,7 @@ fun OivsSelectionScreen(
                 }
             }
             item {
-                GlassCard(accent = Color(0xFF4D7CFE)) {
+                GlassCard(accent = Sky) {
                     Text("Package identity", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(

@@ -250,7 +250,7 @@ class BackupManager(private val gameFs: GameFs, private val sessionsDir: File) {
         val handle = ArchiveSupport.openArchive(gameFs, archive, sessionsDir, vanilla = true) ?: return null
         return try {
             val found = ArchiveSupport.findFile(handle.rpf, entry.path)
-            found?.let { runCatching { handle.rpf.extractFile(it) }.getOrNull() }
+            found?.let { ArchiveSupport.rawBytes(handle.rpf, it) }
         } finally {
             ArchiveSupport.disposeAll(handle)
         }

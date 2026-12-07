@@ -31,6 +31,7 @@ import com.oivpia.app.ui.theme.GhostButton
 import com.oivpia.app.ui.theme.GlassCard
 import com.oivpia.app.ui.theme.GlassTopBar
 import com.oivpia.app.ui.theme.Mint
+import com.oivpia.app.ui.theme.Sky
 import com.oivpia.app.ui.theme.StatusChip
 import com.oivpia.app.viewmodel.AppUiState
 import com.oivpia.app.viewmodel.GameFolderMode
@@ -132,9 +133,9 @@ fun SettingsScreen(
                 }
             }
             item {
-                GlassCard(accent = Color(0xFF4D7CFE)) {
+                GlassCard(accent = Sky) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Key, null, tint = Color(0xFF4D7CFE), modifier = Modifier.size(22.dp))
+                        Icon(Icons.Filled.Key, null, tint = Sky, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(10.dp))
                         Text("Game keys", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         StatusChip(

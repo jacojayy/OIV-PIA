@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Attachment
@@ -39,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -46,16 +50,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.asImageBitmap
 import com.oivpia.app.ui.common.InfoRow
 import com.oivpia.app.ui.common.OperationTree
 import com.oivpia.app.ui.common.Swatch
 import com.oivpia.app.ui.common.intensityLabel
+import com.oivpia.app.ui.theme.Accent
+import com.oivpia.app.ui.theme.AccentBright
+import com.oivpia.app.ui.theme.AccentGradient
 import com.oivpia.app.ui.theme.Amber
 import com.oivpia.app.ui.theme.GlassCard
 import com.oivpia.app.ui.theme.GlassTopBar
 import com.oivpia.app.ui.theme.Mint
 import com.oivpia.app.ui.theme.PrimaryButton
+import com.oivpia.app.ui.theme.Rose
+import com.oivpia.app.ui.theme.Sky
 import com.oivpia.app.ui.theme.StatusChip
 import com.oivpia.app.viewmodel.AppUiState
 import com.oivpia.core.model.GameVersion
@@ -118,6 +126,7 @@ fun PackageDetailScreen(
                     meta = meta,
                     icon = loaded.icon,
                     fiveM = loaded.packageRef.isFiveM,
+                    operationCount = loaded.operationCount,
                 )
             }
             item {
@@ -175,7 +184,7 @@ fun PackageDetailScreen(
                 }
             }
             item {
-                GlassCard(accent = Color(0xFF4D7CFE)) {
+                GlassCard(accent = Sky) {
                     Text("Authorship & license", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(10.dp))
                     InfoRow("Author", if (meta.authorDisplayName.isBlank()) "Unknown" else meta.authorDisplayName)
@@ -228,10 +237,10 @@ fun PackageDetailScreen(
                 }
             }
             item {
-                GlassCard(accent = Color(0xFF9B8CFF)) {
+                GlassCard(accent = AccentBright) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Operations", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        StatusChip("${loaded.operationCount}", Color(0xFF9B8CFF))
+                        StatusChip("${loaded.operationCount}", AccentBright)
                     }
                     Spacer(Modifier.height(10.dp))
                     if (loaded.operationTree.isEmpty()) {
@@ -312,20 +321,40 @@ fun PackageDetailScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Hero(name: String, meta: com.oivpia.core.model.OivMetadata, icon: androidx.compose.ui.graphics.ImageBitmap?, fiveM: Boolean) {
-    GlassCard {
+private fun Hero(
+    name: String,
+    meta: com.oivpia.core.model.OivMetadata,
+    icon: androidx.compose.ui.graphics.ImageBitmap?,
+    fiveM: Boolean,
+    operationCount: Int,
+) {
+    GlassCard(padding = 18.dp, accent = Accent) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(100.dp))
+                .background(Brush.horizontalGradient(AccentGradient))
+        )
+        Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             val bitmap = icon
             if (bitmap != null) {
                 androidx.compose.foundation.Image(
                     bitmap, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)),
+                    modifier = Modifier
+                        .size(74.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
                 )
             } else {
                 Box(
-                    Modifier.size(64.dp).clip(RoundedCornerShape(18.dp))
-                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(com.oivpia.app.ui.theme.Accent, com.oivpia.app.ui.theme.AccentBright))),
+                    Modifier
+                        .size(74.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Brush.linearGradient(listOf(Accent, AccentBright, Sky))),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -337,15 +366,41 @@ private fun Hero(name: String, meta: com.oivpia.core.model.OivMetadata, icon: an
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (meta.version.isNotBlank() && meta.version != "0.0") StatusChip("v${meta.version}", com.oivpia.app.ui.theme.Accent)
-                    if (meta.tag.isNotBlank()) StatusChip(meta.tag, Color(0xFF4D7CFE))
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (meta.version.isNotBlank() && meta.version != "0.0") StatusChip("v${meta.version}", Accent)
+                    if (meta.tag.isNotBlank()) StatusChip(meta.tag, Sky)
                     if (fiveM) StatusChip("FiveM", Mint)
                     StatusChip(intensityLabel(meta.gameVersion), Amber)
                 }
             }
         }
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MiniStat("${operationCount}", "operations", Accent, Modifier.weight(1f))
+            MiniStat(
+                if (meta.authorDisplayName.isBlank()) "\u2014" else meta.authorDisplayName,
+                "author",
+                Mint,
+                Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MiniStat(value: String, label: String, tint: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(tint.copy(alpha = 0.09f))
+            .padding(horizontal = 12.dp, vertical = 9.dp)
+    ) {
+        Text(value, style = MaterialTheme.typography.labelLarge, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

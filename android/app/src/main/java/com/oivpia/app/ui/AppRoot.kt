@@ -3,6 +3,7 @@ package com.oivpia.app.ui
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -16,6 +17,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,8 +32,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Settings
@@ -62,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -74,9 +80,13 @@ import com.oivpia.app.ui.screens.OivsSelectionScreen
 import com.oivpia.app.ui.screens.PackageDetailScreen
 import com.oivpia.app.ui.screens.SettingsScreen
 import com.oivpia.app.ui.theme.Accent
+import com.oivpia.app.ui.theme.AccentBright
+import com.oivpia.app.ui.theme.AccentGradient
 import com.oivpia.app.ui.theme.AmbientBackground
+import com.oivpia.app.ui.theme.Cyan
 import com.oivpia.app.ui.theme.GlassCard
 import com.oivpia.app.ui.theme.Mint
+import com.oivpia.app.ui.theme.StatusChip
 import com.oivpia.app.viewmodel.AppViewModel
 import com.oivpia.app.viewmodel.Screen
 import kotlinx.coroutines.delay
@@ -210,11 +220,33 @@ fun AppRoot(
         ) {
             state.snackbar?.let { message ->
                 AnimatedEntry {
-                    GlassCard(
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        accent = Mint,
-                        padding = 12.dp,
+                    Row(
+                        Modifier
+                            .padding(horizontal = 20.dp)
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f),
+                                    )
+                                )
+                            )
+                            .border(
+                                1.dp,
+                                Brush.horizontalGradient(listOf(Mint.copy(alpha = 0.5f), Accent.copy(alpha = 0.4f))),
+                                RoundedCornerShape(100.dp),
+                            )
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Icon(
+                            Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = Mint,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(9.dp))
                         Text(message, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                     }
                 }
@@ -223,13 +255,22 @@ fun AppRoot(
 
         if (state.busy) {
             Box(
-                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)),
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)),
                 contentAlignment = Alignment.Center,
             ) {
-                GlassCard(padding = 22.dp) {
-                    CircularProgressIndicator(color = Accent, strokeWidth = 3.dp)
-                    Spacer(Modifier.height(12.dp))
-                    Text("Working\u2026", style = MaterialTheme.typography.labelMedium)
+                GlassCard(padding = 24.dp, accent = Accent) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(color = Accent, strokeWidth = 3.dp, modifier = Modifier.size(26.dp))
+                        Spacer(Modifier.width(16.dp))
+                        Column {
+                            Text("Working\u2026", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                "Preparing your package",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -248,25 +289,38 @@ private fun PathDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var path by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Game folder path") },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(28.dp),
+        title = {
+            Column {
+                StatusChip("DIRECT PATH", AccentBright, filled = false)
+                Spacer(Modifier.height(10.dp))
+                Text("Game folder path", style = MaterialTheme.typography.headlineSmall)
+            }
+        },
         text = {
             Column {
                 Text(
-                    "Enter the absolute path to your GTA V folder, for example /storage/emulated/0/GTA V",
+                    "Enter the absolute path to your GTA V folder \u2014 for example a Winlator or GameNative drive.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
                 OutlinedTextField(
                     value = path,
                     onValueChange = { path = it },
                     singleLine = true,
+                    label = { Text("Folder path") },
                     placeholder = { Text("/storage/emulated/0/GTA V") },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(path) }) { Text("Use this path") } },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(path) }) { Text("Use this path", style = MaterialTheme.typography.labelLarge) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
@@ -285,68 +339,95 @@ private fun GlassNavBar(selected: Int, onSelect: (Int) -> Unit) {
         NavItem("Settings", Icons.Filled.Settings, Icons.Outlined.Settings),
     )
     val dark = isSystemInDarkTheme()
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(30.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 12.dp)
+            .padding(horizontal = 18.dp, vertical = 10.dp)
             .navigationBarsPadding()
-            .height(70.dp)
-            .shadow(22.dp, shape, ambientColor = Accent.copy(alpha = 0.28f))
+            .height(72.dp)
+            .shadow(26.dp, shape, ambientColor = Accent.copy(alpha = 0.34f), spotColor = Accent.copy(alpha = 0.16f))
+            .clip(shape)
             .background(
-                if (dark) Color(0x2A1B1732) else Color.White.copy(alpha = 0.76f), shape
+                Brush.verticalGradient(
+                    listOf(
+                        if (dark) Color(0xF21B1732) else Color(0xF7FFFFFF),
+                        if (dark) Color(0xF2141128) else Color(0xEAF4EFFF),
+                    )
+                )
             )
             .border(
                 1.dp,
                 Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = if (dark) 0.3f else 0.95f),
-                        Color.White.copy(alpha = 0.03f),
-                        Accent.copy(alpha = 0.22f),
+                        Color.White.copy(alpha = if (dark) 0.34f else 0.98f),
+                        Accent.copy(alpha = 0.08f),
+                        Accent.copy(alpha = 0.26f),
                     ),
-                    start = Offset(0f, 0f), end = Offset(600f, 80f),
+                    start = Offset(0f, 0f), end = Offset(700f, 90f),
                 ),
                 shape,
-            )
-            .clip(shape),
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         items.forEachIndexed { index, item ->
             val active = index == selected
+            val interaction = remember { MutableInteractionSource() }
             val scale by animateFloatAsState(
-                if (active) 1.05f else 1f,
+                if (active) 1.06f else 1f,
                 spring(stiffness = Spring.StiffnessMediumLow),
                 label = "navScale",
             )
             val glow by animateFloatAsState(if (active) 1f else 0f, spring(), label = "navGlow")
+            val tint by animateColorAsState(
+                if (active) AccentBright else MaterialTheme.colorScheme.onSurfaceVariant,
+                label = "navTint",
+            )
             Column(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .graphicsLayer { scaleX = scale; scaleY = scale }
-                    .clickable { onSelect(index) },
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                    ) { onSelect(index) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 Box(
                     Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Accent.copy(alpha = 0.18f * glow))
-                        .padding(horizontal = 22.dp, vertical = 3.dp),
+                        .width(62.dp)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Accent.copy(alpha = 0.28f * glow),
+                                    AccentBright.copy(alpha = 0.16f * glow),
+                                )
+                            )
+                        )
+                        .border(
+                            1.dp,
+                            Accent.copy(alpha = 0.3f * glow),
+                            RoundedCornerShape(13.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         if (active) item.selected else item.unselected,
                         contentDescription = item.label,
-                        tint = if (active) Accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = tint,
                         modifier = Modifier.size(21.dp),
                     )
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     item.label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (active) Accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = tint,
                 )
             }
         }

@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
         val night = resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         window.setBackgroundDrawable(
-            ColorDrawable(if (night) 0xFF0D0B18.toInt() else 0xFFF4F1FB.toInt())
+            ColorDrawable(if (night) 0xFF08070F.toInt() else 0xFFF6F3FF.toInt())
         )
 
         setContent {

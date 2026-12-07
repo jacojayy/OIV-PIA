@@ -104,6 +104,14 @@ internal object ArchiveSupport {
 
         init { tempFiles.add(file) }
 
+        /** Full game-relative archive path, including every nested RPF segment. */
+        val archivePath: String
+            get() {
+                val own = childPath ?: entry?.path
+                return if (parent == null || own.isNullOrBlank()) gameRel
+                else parent.archivePath + "/" + own.replace('\\', '/')
+            }
+
         fun child(childFile: File, childRpf: RpfFile, childEntry: RpfFileEntry): ArchiveHandle {
             val h = ArchiveHandle(childRpf, childFile, this, childEntry, gameRel, childEntry.path)
             tempFiles.add(childFile)
@@ -134,6 +142,7 @@ internal object ArchiveSupport {
         }
 
         fun dispose() {
+            runCatching { rpf.close() }
             for (f in tempFiles) runCatching { if (f.exists()) f.delete() }
         }
     }

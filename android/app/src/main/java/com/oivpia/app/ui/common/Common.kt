@@ -52,7 +52,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Canvas
 import com.oivpia.app.ui.theme.Accent
 import com.oivpia.app.ui.theme.AccentBright
+import com.oivpia.app.ui.theme.Amber
+import com.oivpia.app.ui.theme.Cyan
 import com.oivpia.app.ui.theme.Mint
+import com.oivpia.app.ui.theme.Rose
+import com.oivpia.app.ui.theme.Sky
 import com.oivpia.app.viewmodel.OperationKind
 import com.oivpia.app.viewmodel.OperationNode
 import kotlinx.coroutines.delay
@@ -84,15 +88,22 @@ fun ProgressRing(progress: Float, label: String, modifier: Modifier = Modifier, 
     val animated by animateFloatAsState(progress.coerceIn(0f, 1f), spring(), label = "ring")
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
-            val stroke = 13.dp.toPx()
+            val stroke = 14.dp.toPx()
             drawArc(
-                color = Color.White.copy(alpha = 0.13f),
+                color = Color.White.copy(alpha = 0.1f),
                 startAngle = 0f, sweepAngle = 360f, useCenter = false,
-                style = Stroke(width = stroke),
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
             )
             if (animated > 0.001f) {
+                // Soft bloom behind the progress arc.
                 drawArc(
-                    brush = Brush.sweepGradient(listOf(Accent, AccentBright, Mint, Accent)),
+                    brush = Brush.sweepGradient(listOf(Accent, Cyan, Mint, Accent)),
+                    startAngle = -90f, sweepAngle = 360f * animated, useCenter = false,
+                    style = Stroke(width = stroke + 9.dp.toPx(), cap = StrokeCap.Round),
+                    alpha = 0.2f,
+                )
+                drawArc(
+                    brush = Brush.sweepGradient(listOf(Accent, AccentBright, Cyan, Mint, Accent)),
                     startAngle = -90f, sweepAngle = 360f * animated, useCenter = false,
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
@@ -104,7 +115,13 @@ fun ProgressRing(progress: Float, label: String, modifier: Modifier = Modifier, 
                 style = MaterialTheme.typography.displayMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(3.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
     }
 }
@@ -175,23 +192,35 @@ private fun OperationRow(node: OperationNode, depth: Int, index: Int) {
         OperationKind.OTHER -> Icons.Filled.Description
     }
     val tint = when (node.kind) {
-        OperationKind.DELETE -> Color(0xFFFF6B8A)
+        OperationKind.DELETE -> Rose
         OperationKind.ADD -> Mint
         OperationKind.ARCHIVE -> AccentBright
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        OperationKind.TEXT -> Amber
+        OperationKind.XML -> Sky
+        OperationKind.DEFRAG -> Cyan
+        OperationKind.OTHER -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Column(Modifier.padding(start = (depth * 14).dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(tint.copy(alpha = 0.08f))
+                .border(1.dp, tint.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
                 .clickable(enabled = node.children.isNotEmpty()) { expanded = !expanded }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(9.dp))
+            Box(
+                Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(tint.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+            }
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(node.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (node.detail.isNotBlank()) {

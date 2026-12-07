@@ -45,6 +45,7 @@ import com.oivpia.app.ui.theme.GhostButton
 import com.oivpia.app.ui.theme.GlassCard
 import com.oivpia.app.ui.theme.GlassTopBar
 import com.oivpia.app.ui.theme.Mint
+import com.oivpia.app.ui.theme.Rose
 import com.oivpia.app.ui.theme.PrimaryButton
 import com.oivpia.app.ui.theme.StatusChip
 import com.oivpia.app.viewmodel.AppUiState
@@ -94,7 +95,7 @@ fun InstallScreen(
                     log = target.log, onRetry = null, onManage = onManage, onBack = onBack,
                 )
                 is InstallState.Failed -> ResultView(
-                    iconTint = Color(0xFFFF6B8A), icon = Icons.Filled.ErrorOutline,
+                    iconTint = Rose, icon = Icons.Filled.ErrorOutline,
                     title = "Installation failed",
                     detail = target.reason,
                     log = target.log, onRetry = onRetry, onManage = null, onBack = onBack,

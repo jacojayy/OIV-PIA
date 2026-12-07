@@ -31,9 +31,10 @@ class OivInstaller(
     val gameFs: GameFs,
     val pkg: OivPackage,
     val tempDir: File,
+    sessionsDir: File = File(tempDir, "backups"),
     val log: (String) -> Unit = {},
 ) {
-    private val backupManager = BackupManager(gameFs, File(tempDir, "sessions"))
+    private val backupManager = BackupManager(gameFs, sessionsDir)
     private var session: BackupSession? = null
     private var skipBackup = false
     private var currentOp = 0
@@ -61,7 +62,8 @@ class OivInstaller(
         GameDetector.checkEnvironment(gameFs).forEach({ log(it) })
         initializeKeys(gen9, progress)
 
-        session = backupManager.createSession(metadata.name, metadata.version, metadata.description, gen9)
+        session = if (skipBackup) null else
+            backupManager.createSession(metadata.name, metadata.version, metadata.description, gen9)
         if (!gameFs.exists("mods")) {
             log("Creating mods folder...")
             gameFs.mkdirs("mods")
@@ -72,7 +74,8 @@ class OivInstaller(
         try {
             for (op in pkg.operations) processOperation(op, null, progress)
             if (!skipBackup) session?.let { backupManager.save(it) }
-            log("Backup created and installation completed successfully!")
+            log(if (skipBackup) "Installation completed successfully (backup skipped)."
+            else "Backup created and installation completed successfully!")
             progress(100, "Installation complete")
         } finally {
             // Working copies are disposed when their archive operation returns;
@@ -82,7 +85,8 @@ class OivInstaller(
     }
 
     private fun initializeKeys(gen9: Boolean, progress: (Int, String) -> Unit) {
-        if (keysInitialized || GtaKeys.pcAesKey != null) {
+        if (keysInitialized) return
+        if (GtaKeys.pcAesKey != null && GtaKeys.loadedRoot == gameFs.rootLabel) {
             keysInitialized = true
             return
         }
@@ -285,7 +289,7 @@ class OivInstaller(
                 return null
             }
             if (!skipBackup) session?.let {
-                backupManager.record(it, BackupKind.RPF_FILE, parent.gameRel, path, ArchiveSupport.rawBytes(parent.rpf, entry))
+                backupManager.record(it, BackupKind.RPF_FILE, parent.archivePath, path, ArchiveSupport.rawBytes(parent.rpf, entry))
             }
             return parent.child(childFile, childRpf, entry)
         }
@@ -297,7 +301,7 @@ class OivInstaller(
                 return null
             }
             if (!skipBackup) session?.let {
-                backupManager.record(it, BackupKind.RPF_ADDED, parent.gameRel, path, null)
+                backupManager.record(it, BackupKind.RPF_ADDED, parent.archivePath, path, null)
             }
             return parent.newChild(childFile, childRpf, path)
         }
@@ -384,9 +388,9 @@ class OivInstaller(
             if (!skipBackup) session?.let {
                 if (existing != null) {
                     log("  Backing up original file: $name")
-                    backupManager.record(it, BackupKind.RPF_FILE, parent.gameRel, path, ArchiveSupport.rawBytes(parent.rpf, existing))
+                    backupManager.record(it, BackupKind.RPF_FILE, parent.archivePath, path, ArchiveSupport.rawBytes(parent.rpf, existing))
                 } else {
-                    backupManager.record(it, BackupKind.RPF_ADDED, parent.gameRel, path, null)
+                    backupManager.record(it, BackupKind.RPF_ADDED, parent.archivePath, path, null)
                 }
             }
             RpfFile.createFile(dir, name, data, overwrite = true)
@@ -406,7 +410,7 @@ class OivInstaller(
             }
             if (!skipBackup) session?.let {
                 backupManager.record(
-                    it, BackupKind.RPF_DELETED, parent.gameRel, path,
+                    it, BackupKind.RPF_DELETED, parent.archivePath, path,
                     ArchiveSupport.rawBytes(parent.rpf, entry)
                 )
             }
@@ -463,7 +467,7 @@ class OivInstaller(
 
             if (!skipBackup) session?.let {
                 if (parent != null) {
-                    backupManager.record(it, BackupKind.RPF_FILE, parent.gameRel, path, original, listOf(op))
+                    backupManager.record(it, BackupKind.RPF_FILE, parent.archivePath, path, original, listOf(op))
                 } else if (original != null) {
                     backupManager.record(it, BackupKind.LOOSE_FILE, null, path, original, listOf(op))
                 } else {
@@ -517,7 +521,7 @@ class OivInstaller(
             }
             if (!skipBackup) session?.let {
                 if (parent != null) {
-                    backupManager.record(it, BackupKind.RPF_FILE, parent.gameRel, path, original, listOf(op))
+                    backupManager.record(it, BackupKind.RPF_FILE, parent.archivePath, path, original, listOf(op))
                 } else if (original != null) {
                     backupManager.record(it, BackupKind.LOOSE_FILE, null, path, original, listOf(op))
                 } else {

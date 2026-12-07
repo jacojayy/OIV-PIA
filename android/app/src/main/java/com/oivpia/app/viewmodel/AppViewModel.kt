@@ -589,7 +589,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _ui.update { it.copy(install = runningState(log.toList())) }
             }
             val total = try {
-                OivInstaller(fs, pkg, tempDir) { message -> append(message) }.countOperations()
+                OivInstaller(fs, pkg, tempDir, File(app.filesDir, "backups")) { message -> append(message) }.countOperations()
             } catch (t: Throwable) {
                 _ui.update {
                     it.copy(install = InstallState.Failed(t.message ?: "Cannot prepare installer", emptyList()))
@@ -600,7 +600,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(screen = Screen.Install, install = InstallState.Running(0, total.coerceAtLeast(1), emptyList()))
             }
             try {
-                val installer = OivInstaller(fs, pkg, tempDir) { message -> append(message) }
+                val installer = OivInstaller(fs, pkg, tempDir, File(app.filesDir, "backups")) { message -> append(message) }
                 installer.install(
                     progress = { done, message ->
                         if (cancelled.get()) throw CancelledByUser()

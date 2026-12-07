@@ -42,6 +42,7 @@ import com.oivpia.app.ui.theme.GlassCard
 import com.oivpia.app.ui.theme.GlassIconButton
 import com.oivpia.app.ui.theme.GlassTopBar
 import com.oivpia.app.ui.theme.Mint
+import com.oivpia.app.ui.theme.Rose
 import com.oivpia.app.ui.theme.StatusChip
 import com.oivpia.app.viewmodel.AppUiState
 import com.oivpia.core.engine.BackupSession
@@ -169,7 +170,7 @@ fun ManageScreen(
                     onUninstall(session, UninstallMode.VANILLA)
                     pending = null
                     confirmVanilla = false
-                }) { Text("Reset to vanilla", color = Color(0xFFFF6B8A)) }
+                }) { Text("Reset to vanilla", color = Rose) }
             },
             dismissButton = { TextButton(onClick = { confirmVanilla = false }) { Text("Cancel") } },
         )
