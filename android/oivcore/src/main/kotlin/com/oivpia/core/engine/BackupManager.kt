@@ -212,7 +212,7 @@ class BackupManager(private val gameFs: GameFs, private val sessionsDir: File) {
                 progress("Already absent: ${entry.path}")
             }
         } finally {
-            ArchiveSupport.disposeDeep(handle)
+            ArchiveSupport.disposeAll(handle)
         }
     }
 
@@ -240,7 +240,7 @@ class BackupManager(private val gameFs: GameFs, private val sessionsDir: File) {
             }
             handle.persist(gameFs)
         } finally {
-            ArchiveSupport.disposeDeep(handle)
+            ArchiveSupport.disposeAll(handle)
         }
     }
 
@@ -252,7 +252,7 @@ class BackupManager(private val gameFs: GameFs, private val sessionsDir: File) {
             val found = ArchiveSupport.findFile(handle.rpf, entry.path)
             found?.let { runCatching { handle.rpf.extractFile(it) }.getOrNull() }
         } finally {
-            ArchiveSupport.disposeDeep(handle)
+            ArchiveSupport.disposeAll(handle)
         }
     }
 

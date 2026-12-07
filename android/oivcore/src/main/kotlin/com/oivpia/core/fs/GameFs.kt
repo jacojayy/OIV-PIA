@@ -99,7 +99,7 @@ class DirectGameFs(private val root: File) : GameFs {
     override fun openOutput(relative: String, append: Boolean): OutputStream {
         val f = file(relative)
         f.parentFile?.mkdirs()
-        return FileOutputStreamCompat(f, append)
+        return java.io.FileOutputStream(f, append)
     }
 
     override fun delete(relative: String) {
@@ -138,7 +138,6 @@ class DirectGameFs(private val root: File) : GameFs {
         }
     }
 
-    private class FileOutputStreamCompat(f: File, append: Boolean) : OutputStream by java.io.FileOutputStream(f, append)
 }
 
 object GameDetector {

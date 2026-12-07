@@ -5,6 +5,7 @@ import com.oivpia.core.rpf.RpfDirectoryEntry
 import com.oivpia.core.rpf.RpfEntry
 import com.oivpia.core.rpf.RpfFile
 import com.oivpia.core.rpf.RpfFileEntry
+import com.oivpia.core.rpf.RpfResourceFileEntry
 import java.io.File
 
 /** Shared path/IO helpers for working with the RPF contract. */
@@ -50,7 +51,33 @@ internal object ArchiveSupport {
                 if (result != null) return result
             }
         }
-        return runCatching { rpf.extractFile(entry) }.getOrNull()
+        val extracted = runCatching { rpf.extractFile(entry) }.getOrNull() ?: return null
+        // The contract's extractFile() returns decompressed bytes without the RSC7
+        // header. Rebuild a header from the entry's own flags and re-compress, so a
+        // restored resource file stays a resource entry (CreateFile keys off the
+        // header) and still decompresses on read.
+        if (entry is RpfResourceFileEntry && !hasRsc7(extracted)) {
+            val header = ByteArray(16)
+            putLe(header, 0, 0x37435352u)
+            putLe(header, 4, entry.resourceVersion.toUInt())
+            putLe(header, 8, entry.systemFlags.value)
+            putLe(header, 12, entry.graphicsFlags.value)
+            val payload = runCatching { RpfFile.compressBytes(extracted) }.getOrElse { extracted }
+            return header + payload
+        }
+        return extracted
+    }
+
+    private fun hasRsc7(data: ByteArray): Boolean =
+        data.size >= 4 && u32le(data, 0) == 0x37435352u
+
+    private fun u32le(b: ByteArray, o: Int): UInt =
+        (b[o].toUInt() and 0xFFu) or ((b[o + 1].toUInt() and 0xFFu) shl 8) or
+            ((b[o + 2].toUInt() and 0xFFu) shl 16) or ((b[o + 3].toUInt() and 0xFFu) shl 24)
+
+    private fun putLe(b: ByteArray, o: Int, v: UInt) {
+        b[o] = v.toByte(); b[o + 1] = (v shr 8).toByte()
+        b[o + 2] = (v shr 16).toByte(); b[o + 3] = (v shr 24).toByte()
     }
 
     fun delete(rpf: RpfFile, path: String): Boolean {
@@ -150,7 +177,13 @@ internal object ArchiveSupport {
         return handle
     }
 
+    /** Disposes this handle and its descendants, but never an ancestor still in use. */
     fun disposeDeep(handle: ArchiveHandle?) {
+        handle?.dispose()
+    }
+
+    /** Disposes a whole chain (used by uninstall, where no ancestor stays in use). */
+    fun disposeAll(handle: ArchiveHandle?) {
         var h = handle
         while (h != null) {
             h.dispose()

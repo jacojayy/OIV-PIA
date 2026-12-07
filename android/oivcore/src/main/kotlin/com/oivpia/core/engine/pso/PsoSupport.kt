@@ -29,7 +29,7 @@ object PsoSupport {
 
     data class Mapping(val hash: UInt, val name: String, val offset: Int, val length: Int)
 
-    internal data class Section(val magic: String, val offset: Int, val length: Int)
+    data class Section(val magic: String, val offset: Int, val length: Int)
 
     class PsoBinary internal constructor(
         val raw: ByteArray,

@@ -47,6 +47,9 @@ class OivInstaller(
 
     fun install(progress: (Int, String) -> Unit, skipBackup: Boolean = false) {
         this.skipBackup = skipBackup
+        if (!tempDir.isDirectory && !tempDir.mkdirs()) {
+            throw IOException("Could not create working directory: ${tempDir.path}")
+        }
         val metadata = package.metadata
         log("Starting installation of ${metadata.name} v${metadata.version}")
         log("Game folder: ${gameFs.rootLabel}")
