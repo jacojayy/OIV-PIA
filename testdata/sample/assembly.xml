@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package>
+  <metadata>
+    <name>Sample Livery Pack</name>
+    <version><major>1</major><minor>2</minor><tag>demo</tag></version>
+    <author><displayName>OIV-PIA Testers</displayName><web>https://example.org</web></author>
+    <description>A tiny package for parser tests.</description>
+  </metadata>
+  <colors>
+    <headerBackground useBlackTextColor="false">#4A3B8C</headerBackground>
+    <iconBackground>#FFFFFF</iconBackground>
+  </colors>
+  <content>
+    <add source="readme.txt">readme.txt</add>
+    <delete>old.txt</delete>
+    <archive path="update/update.rpf" createIfNotExist="false" type="RPF7">
+      <add source="mods/demo.txt">demo.txt</add>
+    </archive>
+  </content>
+</package>
