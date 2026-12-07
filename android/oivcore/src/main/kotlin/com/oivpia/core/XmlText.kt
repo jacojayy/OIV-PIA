@@ -42,8 +42,15 @@ object XmlText {
             }
         }
         try {
-            return factory.newDocumentBuilder().parse(InputSource(StringReader(text)))
-        } catch (t: Throwable) {
+            return parseText(factory, text)
+        } catch (first: Throwable) {
+            // Second chance for the two most common authoring mistakes in real
+            // packages: raw '&' characters and stray control bytes.
+            val repaired = repair(text)
+            if (repaired != text) {
+                runCatching { return parseText(factory, repaired) }
+            }
+            val t = first
             val sax = generateSequence(t as Throwable?) { it.cause }
                 .filterIsInstance<SAXParseException>()
                 .firstOrNull()
@@ -54,6 +61,15 @@ object XmlText {
             )
         }
     }
+
+    private fun parseText(factory: DocumentBuilderFactory, text: String): Document =
+        factory.newDocumentBuilder().parse(InputSource(StringReader(text)))
+
+    private val invalidXmlChars = Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]")
+    private val bareAmpersand = Regex("&(?!(?:#[0-9]+|#x[0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9_.:-]*);)")
+
+    private fun repair(text: String): String =
+        invalidXmlChars.replace(text, "").replace(bareAmpersand, "&amp;")
 
     private fun decode(bytes: ByteArray): String {
         if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
