@@ -437,7 +437,9 @@ class OivInstaller(
                 log("ERROR: File not found: ${op.filePath}")
                 return
             }
-            val pso = if (binary) PsoSupport.parse(data) else null
+            // C#'s <xml> operation also decompiles binary meta files via MetaXml,
+            // so probe the container for both <xml> and <pso> operations.
+            val pso = PsoSupport.parse(data)
             val newData: ByteArray
             if (pso != null) {
                 log("  Decompiled binary ${extension(path)} to XML for editing.")
