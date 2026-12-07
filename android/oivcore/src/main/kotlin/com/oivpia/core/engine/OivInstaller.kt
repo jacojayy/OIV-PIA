@@ -29,7 +29,7 @@ import java.util.UUID
  */
 class OivInstaller(
     val gameFs: GameFs,
-    val package: OivPackage,
+    val pkg: OivPackage,
     val tempDir: File,
     val log: (String) -> Unit = {},
 ) {
@@ -40,7 +40,7 @@ class OivInstaller(
     private var totalOps = 0
     private var keysInitialized = false
 
-    fun countOperations(): Int = countOperations(package.operations)
+    fun countOperations(): Int = countOperations(pkg.operations)
 
     private fun countOperations(operations: List<OivOperation>): Int =
         operations.sumOf { if (it is OivArchiveOperation) countOperations(it.children) else 1 }
@@ -50,15 +50,15 @@ class OivInstaller(
         if (!tempDir.isDirectory && !tempDir.mkdirs()) {
             throw IOException("Could not create working directory: ${tempDir.path}")
         }
-        val metadata = package.metadata
+        val metadata = pkg.metadata
         log("Starting installation of ${metadata.name} v${metadata.version}")
         log("Game folder: ${gameFs.rootLabel}")
         log("Mods folder: ${join("mods")}")
 
         val gen9 = GameDetector.isGen9(gameFs)
         val validation = GameDetector.validate(gameFs, metadata)
-        validation.warnings.forEach(::log)
-        GameDetector.checkEnvironment(gameFs).forEach(::log)
+        validation.warnings.forEach({ log(it) })
+        GameDetector.checkEnvironment(gameFs).forEach({ log(it) })
         initializeKeys(gen9, progress)
 
         session = backupManager.createSession(metadata.name, metadata.version, metadata.description, gen9)
@@ -70,7 +70,7 @@ class OivInstaller(
         totalOps = countOperations().coerceAtLeast(1)
         currentOp = 0
         try {
-            for (op in package.operations) processOperation(op, null, progress)
+            for (op in pkg.operations) processOperation(op, null, progress)
             if (!skipBackup) session?.let { backupManager.save(it) }
             log("Backup created and installation completed successfully!")
             progress(100, "Installation complete")
@@ -137,8 +137,10 @@ class OivInstaller(
             }
             is OivDefragmentationOperation -> {
                 bump(progress, "Defragmenting: ${op.variable}")
-                log("Defragmentation requested for ${op.variable} (not implemented - placeholder)")
+                log("Defragmentation requested for ${op.variable}")
+                processDefragmentation(op, parent, progress)
             }
+            else -> Unit // leaf edit operations are handled by their parent op
         }
     }
 
@@ -169,6 +171,53 @@ class OivInstaller(
             runCatching { handle.persist(gameFs) }
                 .onFailure { log("ERROR writing archive $archivePath: ${it.message}") }
             ArchiveSupport.disposeDeep(handle)
+        }
+    }
+
+    private fun processDefragmentation(
+        op: OivDefragmentationOperation,
+        parent: ArchiveSupport.ArchiveHandle?,
+        progress: (Int, String) -> Unit,
+    ) {
+        if (parent != null) {
+            // Inside an <archive> block: defragment the archive currently being edited;
+            // its owning operation persists the result at the end of the block.
+            log("  Defragmenting ${parent.gameRel}...")
+            try {
+                parent.rpf.defragment { msg, _ -> log("  $msg") }
+                log("  Defragmented ${parent.gameRel} (${parent.rpf.fileSize} bytes)")
+            } catch (t: Throwable) {
+                log("ERROR defragmenting ${parent.gameRel}: ${t.message ?: t::class.simpleName}")
+            }
+            return
+        }
+        val target = stripModsPrefix(op.variable)
+        if (target.isEmpty()) {
+            log("ERROR: No archive specified for defragmentation")
+            return
+        }
+        val physicalRel = listOf("mods/$target", target).firstOrNull { gameFs.exists(it) }
+        if (physicalRel == null) {
+            log("WARNING: Archive not found for defragmentation: $target")
+            return
+        }
+        val local = File.createTempFile("oiv-defrag-", ".rpf", tempDir)
+        try {
+            if (!skipBackup) session?.let {
+                backupManager.recordFromGameFs(it, BackupKind.LOOSE_FILE, null, physicalRel, physicalRel)
+            }
+            gameFs.copyToCache(physicalRel, local)
+            val rpf = RpfFile(local).also { it.scanStructure() }
+            log("  Defragmenting $physicalRel...")
+            rpf.defragment { msg, _ -> log("  $msg") }
+            gameFs.writeFromCache(physicalRel, local)
+            log("  Defragmented $physicalRel (${rpf.fileSize} bytes)")
+            progress(currentOp, "Defragmented $target")
+            rpf.close()
+        } catch (t: Throwable) {
+            log("ERROR defragmenting $target: ${t.message ?: t::class.simpleName}")
+        } finally {
+            runCatching { if (local.exists()) local.delete() }
         }
     }
 
@@ -289,7 +338,7 @@ class OivInstaller(
                 }
             }
 
-            val size = package.contentFileSize(op.source)
+            val size = pkg.contentFileSize(op.source)
             if (size > 0 && gameFs is DirectGameFs) {
                 val free = File(gameFs.rootLabel).usableSpace
                 if (free in 1 until size) {
@@ -301,7 +350,7 @@ class OivInstaller(
             }
             val local = File(tempDir, "add_${UUID.randomUUID().toString().replace("-", "")}.bin")
             try {
-                package.copyContentFileTo(op.source, local)
+                pkg.copyContentFileTo(op.source, local)
                 gameFs.writeFromCache(targetRel, local)
                 val written = gameFs.size(targetRel).let { if (it >= 0) it else local.length() }
                 log("  Copied to game: $dest (${OivPackage.formatSize(written)})")
@@ -315,7 +364,7 @@ class OivInstaller(
 
     private fun processArchiveAdd(op: OivAddOperation, parent: ArchiveSupport.ArchiveHandle) {
         try {
-            val size = package.contentFileSize(op.source)
+            val size = pkg.contentFileSize(op.source)
             if (size > OivPackage.MAX_BYTE_ARRAY) {
                 log(
                     "ERROR: ${op.source} is ${OivPackage.formatSize(size)}, too large to store inside an archive " +
@@ -324,7 +373,7 @@ class OivInstaller(
                 )
                 return
             }
-            val data = package.readContentFile(op.source)
+            val data = pkg.readContentFile(op.source)
             val path = ArchiveSupport.normalize(op.destination)
             val (dirPath, name) = ArchiveSupport.parentAndName(path)
             val dir = ArchiveSupport.ensureDirectory(parent.rpf, dirPath) ?: run {
@@ -406,10 +455,10 @@ class OivInstaller(
                 return
             }
             var content = OivEdits.trimBom(String(data, StandardCharsets.UTF_8))
-            for (insert in op.inserts) content = OivEdits.applyInsert(content, insert, ::log)
-            for (replace in op.replacements) content = OivEdits.applyReplace(content, replace, ::log)
+            for (insert in op.inserts) content = OivEdits.applyInsert(content, insert, { log(it) })
+            for (replace in op.replacements) content = OivEdits.applyReplace(content, replace, { log(it) })
             for (add in op.adds) content = OivEdits.applyAdd(content, add)
-            for (delete in op.deletions) content = OivEdits.applyTextDelete(content, delete, ::log)
+            for (delete in op.deletions) content = OivEdits.applyTextDelete(content, delete, { log(it) })
             val newData = content.toByteArray(StandardCharsets.UTF_8)
 
             if (!skipBackup) session?.let {
@@ -483,9 +532,9 @@ class OivInstaller(
     }
 
     private fun applyXmlEdits(doc: org.w3c.dom.Document, op: OivXmlOperation) {
-        for (add in op.adds) OivEdits.applyXmlAdd(doc, add, ::log)
-        for (replace in op.replacements) OivEdits.applyXmlReplace(doc, replace, ::log)
-        for (remove in op.removals) OivEdits.applyXmlRemove(doc, remove, ::log)
+        for (add in op.adds) OivEdits.applyXmlAdd(doc, add, { log(it) })
+        for (replace in op.replacements) OivEdits.applyXmlReplace(doc, replace, { log(it) })
+        for (remove in op.removals) OivEdits.applyXmlRemove(doc, remove, { log(it) })
     }
 
     private fun writeBack(parent: ArchiveSupport.ArchiveHandle?, path: String, data: ByteArray) {

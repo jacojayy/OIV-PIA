@@ -70,6 +70,7 @@ import com.oivpia.app.ui.common.AnimatedEntry
 import com.oivpia.app.ui.screens.HomeScreen
 import com.oivpia.app.ui.screens.InstallScreen
 import com.oivpia.app.ui.screens.ManageScreen
+import com.oivpia.app.ui.screens.OivsSelectionScreen
 import com.oivpia.app.ui.screens.PackageDetailScreen
 import com.oivpia.app.ui.screens.SettingsScreen
 import com.oivpia.app.ui.theme.Accent
@@ -138,6 +139,15 @@ fun AppRoot(
                         onBack = vm::goBack,
                         onInstall = vm::install,
                         onSkipBackup = vm::setSkipBackup,
+                    )
+                    is Screen.OivsSelect -> OivsSelectionScreen(
+                        state = state,
+                        onBack = vm::goBack,
+                        onToggleModule = vm::toggleOivsModule,
+                        onChooseOption = vm::chooseOivsOption,
+                        onNameChange = vm::setOivsName,
+                        onVersionChange = vm::setOivsVersion,
+                        onBuild = vm::buildOivsPackage,
                     )
                     Screen.Install -> InstallScreen(
                         state = state,

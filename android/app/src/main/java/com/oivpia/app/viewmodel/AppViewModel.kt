@@ -36,6 +36,8 @@ import com.oivpia.core.model.OivXmlOperation
 import com.oivpia.core.model.OivXmlRemoveOperation
 import com.oivpia.core.model.OivXmlReplaceOperation
 import com.oivpia.core.OivPackage
+import com.oivpia.core.oivs.OivsPackage
+import com.oivpia.core.oivs.OivsSelection
 import com.oivpia.core.rpf.GtaKeys
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -238,18 +240,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val name = queryDisplayName(uri) ?: "mod.oiv"
                 val rawExtension = name.substringAfterLast('.', "oiv").lowercase()
                 val extension = if (rawExtension.isBlank()) "oiv" else rawExtension
+                val isOivs = extension == "oivs"
                 val id = "${UUID.randomUUID()}.$extension"
                 val target = File(File(app.filesDir, "imports"), id)
                 target.parentFile?.mkdirs()
                 app.contentResolver.openInputStream(uri)?.use { input ->
                     target.outputStream().use { output -> input.copyTo(output, 256 * 1024) }
                 } ?: throw IOException("Cannot read the selected file")
-                loadPackage(target, name, id)
+                if (isOivs) loadOivsPackage(target, name, id) else loadPackage(target, name, id)
                 _ui.update {
                     it.copy(
                         busy = false,
-                        screen = Screen.Detail(id),
-                        snackbar = "Package ready",
+                        screen = if (isOivs) Screen.OivsSelect(id) else Screen.Detail(id),
+                        snackbar = if (isOivs) "Super OIV loaded - choose options" else "Package ready",
                     )
                 }
             } catch (t: Throwable) {
@@ -272,9 +275,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             _ui.update { it.copy(busy = true) }
+            val isOivs = isOivsPackage(recent.path, recent.id)
             try {
-                loadPackage(file, recent.name, recent.id)
-                _ui.update { it.copy(busy = false, screen = Screen.Detail(recent.id)) }
+                if (isOivs) loadOivsPackage(file, recent.name, recent.id)
+                else loadPackage(file, recent.name, recent.id)
+                _ui.update {
+                    it.copy(
+                        busy = false,
+                        screen = if (isOivs) Screen.OivsSelect(recent.id) else Screen.Detail(recent.id),
+                    )
+                }
             } catch (t: Throwable) {
                 _ui.update { it.copy(busy = false, snackbar = "Could not open package: ${t.message}") }
             }
@@ -287,12 +297,64 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         runCatching { File(recent.path).delete() }
     }
 
+    private fun isOivsPackage(path: String, id: String): Boolean =
+        path.substringAfterLast('.', "").equals("oivs", ignoreCase = true) ||
+            id.substringAfterLast('.', "").equals("oivs", ignoreCase = true)
+
     private fun loadPackage(file: File, displayName: String, id: String) {
+        // A normal package replaces any pending super-OIV selection.
+        runCatching { _ui.value.oivs?.packageRef?.close() }
+        _ui.update { it.copy(oivs = null) }
         val workDir = File(app.cacheDir, "oiv-work/$id").apply {
             deleteRecursively()
             mkdirs()
         }
         val pkg = OivPackage.load(file, workDir)
+        attachPackage(pkg, id, displayName, file.absolutePath)
+    }
+
+    private fun loadOivsPackage(file: File, displayName: String, id: String) {
+        // Close the previous super OIV before reusing any cache directory.
+        runCatching { _ui.value.oivs?.packageRef?.close() }
+        runCatching { _ui.value.loaded?.packageRef?.close() }
+        val workDir = File(app.cacheDir, "oivs-work/$id").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val pkg = OivsPackage.load(file, workDir)
+        val (enabled, choices) = initialSelection(pkg)
+        _ui.update { state ->
+            state.copy(
+                loaded = null,
+                oivs = OivsUiState(
+                    id = id,
+                    displayName = displayName,
+                    sourcePath = file.absolutePath,
+                    packageRef = pkg,
+                    enabledModules = enabled,
+                    groupChoices = choices,
+                    buildName = displayName.substringBeforeLast('.', displayName),
+                    buildVersion = "1.0",
+                ),
+            )
+        }
+    }
+
+    private fun initialSelection(pkg: OivsPackage): Pair<Set<String>, Map<String, String>> {
+        val enabled = pkg.modules.filter { it.required || it.default }.map { it.id }.toSet()
+        val choices = pkg.groups.associate { group ->
+            val fallback = if (group.allowNone) "none" else group.options.firstOrNull()?.id ?: "none"
+            val choice = when (group.default) {
+                "none" -> fallback
+                else -> if (group.options.any { it.id == group.default }) group.default else fallback
+            }
+            group.id to choice
+        }
+        return enabled to choices
+    }
+
+    /** Shared final step for ordinary packages and packages built from `.oivs`. */
+    private fun attachPackage(pkg: OivPackage, id: String, displayName: String, sourcePath: String) {
         val icon = pkg.icon?.let { bytes ->
             runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
                 .getOrNull()
@@ -311,7 +373,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             version = pkg.metadata.version,
             tag = pkg.metadata.tag,
             importedAt = System.currentTimeMillis(),
-            path = file.absolutePath,
+            path = sourcePath,
         )
         val old = _ui.value.loaded?.packageRef
         _ui.update { state ->
@@ -322,6 +384,68 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         saveRecents()
         if (old !== pkg) runCatching { old?.close() }
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* Super OIV selection                                                     */
+    /* ---------------------------------------------------------------------- */
+
+    fun toggleOivsModule(id: String, checked: Boolean) = _ui.update { state ->
+        state.oivs?.let { current ->
+            val next = if (checked) current.enabledModules + id else current.enabledModules - id
+            state.copy(oivs = current.copy(enabledModules = next))
+        } ?: state
+    }
+
+    fun chooseOivsOption(groupId: String, optionId: String) = _ui.update { state ->
+        state.oivs?.let { current ->
+            state.copy(oivs = current.copy(groupChoices = current.groupChoices + (groupId to optionId)))
+        } ?: state
+    }
+
+    fun setOivsName(value: String) = _ui.update { state ->
+        state.oivs?.let { current -> state.copy(oivs = current.copy(buildName = value)) } ?: state
+    }
+
+    fun setOivsVersion(value: String) = _ui.update { state ->
+        state.oivs?.let { current -> state.copy(oivs = current.copy(buildVersion = value)) } ?: state
+    }
+
+    fun buildOivsPackage() {
+        val current = _ui.value.oivs ?: run {
+            _ui.update { it.copy(snackbar = "Load a .oivs package first") }
+            return
+        }
+        val name = current.buildName.trim().ifBlank {
+            current.displayName.substringBeforeLast('.', current.displayName)
+        }
+        val version = current.buildVersion.trim().ifBlank { "1.0" }
+        val selection = OivsSelection().apply {
+            enabledModules.addAll(current.enabledModules)
+            groupChoices.putAll(current.groupChoices)
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _ui.update { it.copy(busy = true, snackbar = null) }
+            try {
+                val workDir = File(app.cacheDir, "oiv-build/${current.id}").apply {
+                    deleteRecursively()
+                    mkdirs()
+                }
+                val pkg = current.packageRef.buildPackage(selection, name, version, workDir)
+                attachPackage(pkg, current.id, name, current.sourcePath)
+                _ui.update {
+                    it.copy(
+                        busy = false,
+                        screen = Screen.Detail(current.id),
+                        snackbar = "Package built from your selection",
+                    )
+                }
+            } catch (t: Throwable) {
+                _ui.update {
+                    it.copy(busy = false, snackbar = "Could not build package: ${t.message ?: "unknown error"}")
+                }
+            }
+        }
     }
 
     private fun queryDisplayName(uri: Uri): String? {

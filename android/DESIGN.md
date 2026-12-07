@@ -179,3 +179,40 @@ class OivInstaller(val gameFs: GameFs, val package: OivPackage,
 load keys, apply operations to a local copy, write back, and log backups.
 Support every operation type in the model. For PSO edits, port the minimal
 `Pso`/`XmlPso`/`PsoBuilder` path needed to decompile → apply XPath → recompile.
+
+## Super OIV / `.oivs` (`com.oivpia.core.oivs`)
+
+Ported from `CodeWalker.OIVInstaller/Oivs/OivsPackage.cs`:
+
+```kotlin
+data class OivsMedia(val title: String = "", val before: String = "", val after: String = "",
+                     val image: String = "", val caption: String = "")
+abstract class OivsInstallable {
+    val id: String = ""; val name: String = ""; val description: String = ""
+    val media: MutableList<OivsMedia> = mutableListOf()
+    val contentNodes: MutableList<org.w3c.dom.Node> = mutableListOf()
+    val folderSources: MutableList<String> = mutableListOf()
+}
+class OivsModule : OivsInstallable() { var required: Boolean = false; var default: Boolean = false }
+class OivsOption : OivsInstallable()
+class OivsGroup { val id = ""; var type = "single"; var title = ""; var allowNone = true
+                  var default = "none"; var description = ""; val options = mutableListOf<OivsOption>() }
+class OivsSelection {
+    val enabledModules: MutableSet<String> = mutableSetOf()
+    val groupChoices: MutableMap<String, String> = mutableMapOf()
+}
+class OivsPackage(val modules: List<OivsModule>, val groups: List<OivsGroup>,
+                  val contentPath: File, val rootPath: File) {
+    fun findModule(id: String): OivsModule?
+    fun findGroup(id: String): OivsGroup?
+    fun buildOperations(selection: OivsSelection): List<OivOperation>
+    fun buildPackage(selection: OivsSelection, name: String, version: String,
+                     workDir: File): OivPackage
+    fun close()
+    companion object { fun load(archive: File, workDir: File): OivsPackage }
+}
+```
+
+The UI must let the user toggle optional modules, choose one option per group
+(radio, with "none" when `allowNone`), see media previews, then call
+`buildPackage` and feed the result to `OivInstaller`.

@@ -75,7 +75,7 @@ fun PackageDetailScreen(
             GlassCard {
                 Text("No package loaded", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
-                Text("Import an .oiv package from the Home tab to see its details.", style = MaterialTheme.typography.bodyMedium)
+                Text("Import a package from the Home tab to see its details.", style = MaterialTheme.typography.bodyMedium)
             }
         }
         return

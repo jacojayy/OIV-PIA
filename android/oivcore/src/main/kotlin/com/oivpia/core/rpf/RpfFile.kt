@@ -115,6 +115,53 @@ class RpfFile(private val filePath: File) {
         randomAccess.close()
     }
 
+    /**
+     * Port of RpfFile.Defragment: packs every payload into consecutive 512-byte
+     * blocks starting just after the header, then truncates the physical file.
+     * Children are defragmented first; their start positions are updated when
+     * their parent entry moves.
+     */
+    fun defragment(progress: ((String, Float) -> Unit)? = null) {
+        synchronized(lock) {
+            for (child in children.toList()) child.defragment(progress)
+            val allFiles = allEntries.mapNotNull { it as? RpfFileEntry }.sortedBy { it.fileOffset }
+            var destBlock = headerBlockCount()
+            val buffer = ByteArray(16384)
+            for ((i, entry) in allFiles.withIndex()) {
+                progress?.invoke("Relocating ${entry.name}...", i.toFloat() / allFiles.size.coerceAtLeast(1))
+                val sourceBlock = entry.fileOffset.toLong()
+                val blockCount = getBlockCount(entry.fileSize)
+                if (sourceBlock > destBlock) {
+                    var source = startPos + sourceBlock * 512L
+                    var dest = startPos + destBlock * 512L
+                    var remaining = blockCount * 512L
+                    while (remaining > 0) {
+                        val n = minOf(remaining, buffer.size.toLong()).toInt()
+                        randomAccess.seek(source)
+                        randomAccess.readFully(buffer, 0, n)
+                        randomAccess.seek(dest)
+                        randomAccess.write(buffer, 0, n)
+                        source += n
+                        dest += n
+                        remaining -= n
+                    }
+                    entry.fileOffset = destBlock.toUInt()
+                    findChildArchive(entry)?.updateStartPos(startPos + entry.fileOffset.toLong() * 512L)
+                }
+                destBlock += blockCount
+            }
+            fileSize = destBlock * 512L
+            writeHeader()
+            val pe = parentFileEntry
+            if (pe != null) {
+                pe.uncompressedSize = fileSize.toUInt()
+                pe.storedSize = 0u
+                parent?.writeHeader()
+            }
+            if (parent == null) randomAccess.setLength(fileSize)
+        }
+    }
+
     // ------------------------------------------------------------------ reading
 
     /** Reads the RPF7 header, names and directory tree, then recurses into child RPFs. */
@@ -273,6 +320,7 @@ class RpfFile(private val filePath: File) {
             return when (entry) {
                 is RpfBinaryFileEntry -> extractBinary(entry, raf, owner)
                 is RpfResourceFileEntry -> extractResource(entry, raf, owner)
+                else -> ByteArray(0)
             }
         }
     }
@@ -317,66 +365,6 @@ class RpfFile(private val filePath: File) {
     /** Raw DEFLATE (the format CodeWalker's DeflateStream uses), with zlib fallback. */
     fun decompressBytes(data: ByteArray): ByteArray =
         decompress(data) ?: throw RpfException("Could not decompress data")
-
-    companion object {
-        internal class RpfException(message: String, cause: Throwable? = null) : IOException(message, cause)
-
-        internal fun getBlockCount(bytes: Long): Long = (bytes + 511L) / 512L
-
-        fun decompress(data: ByteArray): ByteArray? {
-            if (data.isEmpty()) return ByteArray(0)
-            val raw = inflate(data, true)
-            return raw ?: inflate(data, false)
-        }
-
-        private fun inflate(data: ByteArray, nowrap: Boolean): ByteArray? {
-            val inf = Inflater(nowrap)
-            try {
-                inf.setInput(data)
-                val out = ByteArrayOutputStream()
-                val buf = ByteArray(16384)
-                while (!inf.finished()) {
-                    val n = try {
-                        inf.inflate(buf)
-                    } catch (e: DataFormatException) {
-                        return null
-                    }
-                    if (n == 0) {
-                        if (inf.needsDictionary() || inf.needsInput()) return null
-                        break
-                    }
-                    if (out.size().toLong() + n > MAX_DECOMPRESSED) {
-                        throw RpfException("Decompressed data exceeds $MAX_DECOMPRESSED bytes")
-                    }
-                    out.write(buf, 0, n)
-                }
-                return out.toByteArray()
-            } finally {
-                inf.end()
-            }
-        }
-
-        private const val MAX_DECOMPRESSED = 1024L * 1024L * 1024L
-
-        /** Raw DEFLATE compression. */
-        fun compressBytes(data: ByteArray): ByteArray {
-            val def = Deflater(Deflater.DEFAULT_COMPRESSION, true)
-            try {
-                def.setInput(data)
-                def.finish()
-                val out = ByteArrayOutputStream()
-                val buf = ByteArray(16384)
-                while (!def.finished()) {
-                    val n = def.deflate(buf)
-                    if (n == 0) break
-                    out.write(buf, 0, n)
-                }
-                return out.toByteArray()
-            } finally {
-                def.end()
-            }
-        }
-    }
 
     // ------------------------------------------------------------------ lookup
 
@@ -467,7 +455,7 @@ class RpfFile(private val filePath: File) {
             val temp = mutableListOf<RpfEntry>()
             temp.addAll(item.directories)
             temp.addAll(item.files)
-            temp.sortWith(compareBy(String.CASE_SENSITIVE_ORDER) { it.name })
+            temp.sortWith(compareBy<String> { it.name })
             for (e in temp) {
                 list.add(e)
                 if (e is RpfDirectoryEntry) stack.add(e)
@@ -500,12 +488,12 @@ class RpfFile(private val filePath: File) {
         return out.toByteArray()
     }
 
-    private fun headerBlockCount(): Long {
+    internal fun headerBlockCount(): Long {
         val used = 16L + entryCount.toLong() * 16L + namesLength.toLong()
         return getBlockCount(used)
     }
 
-    private fun writeHeader() {
+    internal fun writeHeader() {
         val names = headerNamesData()
         namesLength = names.size.toUInt()
         val headerBytes = headerBlockCount() * 512L
@@ -679,6 +667,64 @@ class RpfFile(private val filePath: File) {
     // ------------------------------------------------------- companion mutations
 
     companion object {
+        internal class RpfException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+        internal fun getBlockCount(bytes: Long): Long = (bytes + 511L) / 512L
+
+        fun decompress(data: ByteArray): ByteArray? {
+            if (data.isEmpty()) return ByteArray(0)
+            val raw = inflate(data, true)
+            return raw ?: inflate(data, false)
+        }
+
+        private fun inflate(data: ByteArray, nowrap: Boolean): ByteArray? {
+            val inf = Inflater(nowrap)
+            try {
+                inf.setInput(data)
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(16384)
+                while (!inf.finished()) {
+                    val n = try {
+                        inf.inflate(buf)
+                    } catch (e: DataFormatException) {
+                        return null
+                    }
+                    if (n == 0) {
+                        if (inf.needsDictionary() || inf.needsInput()) return null
+                        break
+                    }
+                    if (out.size().toLong() + n > MAX_DECOMPRESSED) {
+                        throw RpfException("Decompressed data exceeds $MAX_DECOMPRESSED bytes")
+                    }
+                    out.write(buf, 0, n)
+                }
+                return out.toByteArray()
+            } finally {
+                inf.end()
+            }
+        }
+
+        private const val MAX_DECOMPRESSED = 1024L * 1024L * 1024L
+
+        /** Raw DEFLATE compression. */
+        fun compressBytes(data: ByteArray): ByteArray {
+            val def = Deflater(Deflater.DEFAULT_COMPRESSION, true)
+            try {
+                def.setInput(data)
+                def.finish()
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(16384)
+                while (!def.finished()) {
+                    val n = def.deflate(buf)
+                    if (n == 0) break
+                    out.write(buf, 0, n)
+                }
+                return out.toByteArray()
+            } finally {
+                def.end()
+            }
+        }
+
         /** Creates a new top-level RPF7 archive at [path]. */
         fun createNew(path: File, encryption: RpfEncryption = RpfEncryption.OPEN): RpfFile {
             if (path.exists()) throw RpfException("File $path already exists!")

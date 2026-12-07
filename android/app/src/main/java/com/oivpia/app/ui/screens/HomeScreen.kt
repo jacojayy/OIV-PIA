@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+
 package com.oivpia.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
@@ -133,7 +135,7 @@ private fun Hero(onImport: () -> Unit) {
                 }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Import .oiv", style = MaterialTheme.typography.titleMedium)
+                    Text("Import .oiv / .oivs", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "Browse your device for a package",
                         style = MaterialTheme.typography.bodySmall,

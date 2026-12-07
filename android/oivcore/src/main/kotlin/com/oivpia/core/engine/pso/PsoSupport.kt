@@ -322,7 +322,7 @@ object PsoSupport {
         deflater.finish()
         val out = ByteArrayOutputStream()
         val buf = ByteArray(32 * 1024)
-        while (!deflater.isFinished) {
+        while (!deflater.finished()) {
             val n = deflater.deflate(buf)
             if (n <= 0) break
             out.write(buf, 0, n)
@@ -348,7 +348,7 @@ object PsoSupport {
     private fun i32be(b: ByteArray, o: Int): Int = u32be(b, o).toInt()
 
     private fun u16be(b: ByteArray, o: Int): UShort =
-        ((b[o].toUShort() and 0xFFu) shl 8) or (b[o + 1].toUShort() and 0xFFu)
+        (((b[o].toUInt() and 0xFFu) shl 8) or (b[o + 1].toUInt() and 0xFFu)).toUShort()
 
     private fun putU32le(b: ByteArray, o: Int, v: UInt) {
         b[o] = v.toByte()
