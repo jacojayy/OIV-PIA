@@ -136,7 +136,8 @@ object GtaKeys {
                 }
             }
             log("NG keys loaded.")
-            saveCache(loadedRoot ?: gameFs.rootLabel)
+            val currentGameFs = gameFs ?: throw IllegalStateException("gameFs not set")
+            saveCache(loadedRoot ?: currentGameFs.rootLabel)
         }
     }
 
@@ -146,39 +147,38 @@ object GtaKeys {
         if (!cacheFile.exists()) return false
 
         return try {
-            DataReader(cacheFile.readBytes()).use { reader ->
-                val version = reader.readInt()
-                if (version != CACHE_VERSION) return@use false
+            val reader = DataReader(cacheFile.readBytes())
+            val version = reader.readInt32()
+            if (version != CACHE_VERSION) return false
 
-                val cachedRoot = reader.readString()
-                if (cachedRoot != rootLabel) return@use false
+            val cachedRoot = reader.readString()
+            if (cachedRoot != rootLabel) return false
 
-                val cachedGen9 = reader.readBoolean()
-                if (cachedGen9 != gen9) return@use false
+            val cachedGen9 = reader.readBoolean()
+            if (cachedGen9 != gen9) return false
 
-                // AES key
-                pcAesKey = reader.readByteArray()
-                loadedRoot = rootLabel
+            // AES key
+            pcAesKey = reader.readByteArray()
+            loadedRoot = rootLabel
 
-                // PC LUT
-                pcLut = reader.readByteArray()
+            // PC LUT
+            pcLut = reader.readByteArray()
 
-                // NG keys
-                val ngKeyCount = reader.readInt()
-                ngKeys = Array(ngKeyCount) { reader.readByteArray() }
+            // NG keys
+            val ngKeyCount = reader.readInt32()
+            ngKeys = Array(ngKeyCount) { reader.readByteArray() }
 
-                // NG decrypt tables
-                val tableCount = reader.readInt()
-                ngDecryptTables = Array(tableCount) { i ->
-                    val rowCount = reader.readInt()
-                    Array(rowCount) { j ->
-                        val colCount = reader.readInt()
-                        UIntArray(colCount) { k -> reader.readUInt() }
-                    }
+            // NG decrypt tables
+            val tableCount = reader.readInt32()
+            ngDecryptTables = Array(tableCount) { i ->
+                val rowCount = reader.readInt32()
+                Array(rowCount) { j ->
+                    val colCount = reader.readInt32()
+                    UIntArray(colCount) { k -> reader.readUInt() }
                 }
-
-                true
             }
+
+            true
         } catch (e: Exception) {
             false
         }
@@ -190,24 +190,23 @@ object GtaKeys {
         try {
             val cacheFile = getCacheFile()
             cacheFile.parentFile?.mkdirs()
-            DataWriter().use { writer ->
-                writer.writeInt(CACHE_VERSION)
-                writer.writeString(rootLabel)
-                writer.writeBoolean(gen9)
-                writer.writeByteArray(pcAesKey!!)
-                writer.writeByteArray(pcLut!!)
-                writer.writeInt(ngKeys?.size ?: 0)
-                ngKeys?.forEach { writer.writeByteArray(it) }
-                writer.writeInt(ngDecryptTables?.size ?: 0)
-                ngDecryptTables?.forEach { table ->
-                    writer.writeInt(table.size)
-                    table.forEach { row ->
-                        writer.writeInt(row.size)
-                        row.forEach { writer.writeUInt(it) }
-                    }
+            val writer = DataWriter()
+            writer.writeInt32(CACHE_VERSION)
+            writer.writeString(rootLabel)
+            writer.writeBoolean(gen9)
+            writer.writeByteArray(pcAesKey!!)
+            writer.writeByteArray(pcLut!!)
+            writer.writeInt32(ngKeys?.size ?: 0)
+            ngKeys?.forEach { writer.writeByteArray(it) }
+            writer.writeInt32(ngDecryptTables?.size ?: 0)
+            ngDecryptTables?.forEach { table ->
+                writer.writeInt32(table.size)
+                table.forEach { row ->
+                    writer.writeInt32(row.size)
+                    row.forEach { writer.writeUInt(it) }
                 }
-                cacheFile.writeBytes(writer.toByteArray())
             }
+            cacheFile.writeBytes(writer.toByteArray())
         } catch (e: Exception) {
             log("Failed to save key cache: ${e.message}")
         }
