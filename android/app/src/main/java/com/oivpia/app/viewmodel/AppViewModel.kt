@@ -66,6 +66,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var installCancelled: AtomicBoolean? = null
 
     init {
+        // Set cache directory for GtaKeys to persist NG keys across launches
+        GtaKeys.setCacheDir(File(app.cacheDir, "keys"))
+
         val mode = runCatching {
             GameFolderMode.valueOf(prefs.getString("folder_mode", GameFolderMode.NONE.name)!!)
         }.getOrDefault(GameFolderMode.NONE)

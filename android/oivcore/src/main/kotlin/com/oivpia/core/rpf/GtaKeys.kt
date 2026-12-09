@@ -29,6 +29,9 @@
 package com.oivpia.core.rpf
 
 import com.oivpia.core.fs.GameFs
+import com.oivpia.core.rpf.io.DataWriter
+import com.oivpia.core.rpf.io.DataReader
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
@@ -54,16 +57,39 @@ object GtaKeys {
     private var gen9: Boolean = false
     private var log: (String) -> Unit = {}
 
+    /** Set cache directory (call from Android app on init). */
+    fun setCacheDir(dir: File) {
+        synchronized(lock) {
+            cacheDir = dir
+        }
+    }
+
+    /** Cache file for NG keys (stored in app private storage). */
+    private const val CACHE_FILENAME = "gta_keys_cache.bin"
+    private const val CACHE_VERSION = 1
+
+    /** Cache directory - set by Android app via setCacheDir() */
+    private var cacheDir: File? = null
+
     /**
      * Locates the game executable and recovers the AES key by SHA1 hash search.
      * NG key material is recovered lazily, the first time an NG-encrypted
      * archive (or an NG name hash) is actually used.
+     * 
+     * Tries to load from cache first; if cache is missing or game exe changed, scans and caches.
      */
     fun loadFromPath(gameFs: GameFs, gen9: Boolean, log: (String) -> Unit) {
         synchronized(lock) {
             this.gameFs = gameFs
             this.gen9 = gen9
             this.log = log
+
+            // Try loading from cache first
+            if (tryLoadCache(gameFs.rootLabel)) {
+                log("Loaded encryption keys from cache.")
+                return
+            }
+
             try {
                 log("Searching for AES key...")
                 openGameExe(gameFs, gen9).use { exe ->
@@ -74,11 +100,122 @@ object GtaKeys {
                 loadedRoot = gameFs.rootLabel
                 }
                 log("Complete.")
+                saveCache(gameFs.rootLabel)
             } catch (e: IOException) {
                 log("Unable to derive GTA keys: ${e.message}")
                 throw e
             }
         }
+    }
+
+    /** Called by the crypto layer when NG material is needed. */
+    internal fun ensureNgLoaded() {
+        if (ngKeys != null && ngDecryptTables != null && pcLut != null) return
+        synchronized(lock) {
+            if (ngKeys != null && ngDecryptTables != null && pcLut != null) return
+            val fs = gameFs ?: throw IllegalStateException(
+                "NG keys are not loaded. Call GtaKeys.loadFromPath(gameFs, gen9, log) first.")
+            log("Searching for NG keys and decryption tables...")
+            openGameExe(fs, gen9).use { exe ->
+                val lut = HashSpec(GtaKeyHashes.PC_LUT_HASH, 256)
+                val keys = GtaKeyHashes.PC_NG_KEY_HASHES.map { HashSpec(it, 272) }
+                val tabs = GtaKeyHashes.PC_NG_DECRYPT_TABLE_HASHES.map { HashSpec(it, 1024) }
+                searchHashes(exe, listOf(lut) + keys + tabs)
+
+                pcLut = lut.found ?: throw IOException("NG hash LUT not found in the game executable")
+                ngKeys = keys.map { it.found ?: throw IOException("An NG key was not found in the game executable") }
+                    .toTypedArray()
+                val rawTables = tabs.map {
+                    it.found ?: throw IOException("An NG decryption table was not found in the game executable")
+                }
+                if (rawTables.size != 17 * 16) throw IOException("Unexpected NG decryption table count")
+
+                // CodeWalker: PC_NG_DECRYPT_TABLES[i][j] = tabs[j + 16 * i]
+                ngDecryptTables = Array(17) { i ->
+                    Array(16) { j -> asUIntArray(rawTables[j + 16 * i]) }
+                }
+            }
+            log("NG keys loaded.")
+            saveCache(loadedRoot ?: gameFs.rootLabel)
+        }
+    }
+
+    /** Load cached keys if available and valid for this game folder. */
+    private fun tryLoadCache(rootLabel: String): Boolean {
+        val cacheFile = getCacheFile()
+        if (!cacheFile.exists()) return false
+
+        return try {
+            DataReader(cacheFile.readBytes()).use { reader ->
+                val version = reader.readInt()
+                if (version != CACHE_VERSION) return@use false
+
+                val cachedRoot = reader.readString()
+                if (cachedRoot != rootLabel) return@use false
+
+                val cachedGen9 = reader.readBoolean()
+                if (cachedGen9 != gen9) return@use false
+
+                // AES key
+                pcAesKey = reader.readByteArray()
+                loadedRoot = rootLabel
+
+                // PC LUT
+                pcLut = reader.readByteArray()
+
+                // NG keys
+                val ngKeyCount = reader.readInt()
+                ngKeys = Array(ngKeyCount) { reader.readByteArray() }
+
+                // NG decrypt tables
+                val tableCount = reader.readInt()
+                ngDecryptTables = Array(tableCount) { i ->
+                    val rowCount = reader.readInt()
+                    Array(rowCount) { j ->
+                        val colCount = reader.readInt()
+                        UIntArray(colCount) { k -> reader.readUInt() }
+                    }
+                }
+
+                true
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Save found keys to cache file. */
+    private fun saveCache(rootLabel: String) {
+        if (pcAesKey == null) return
+        try {
+            val cacheFile = getCacheFile()
+            cacheFile.parentFile?.mkdirs()
+            DataWriter().use { writer ->
+                writer.writeInt(CACHE_VERSION)
+                writer.writeString(rootLabel)
+                writer.writeBoolean(gen9)
+                writer.writeByteArray(pcAesKey!!)
+                writer.writeByteArray(pcLut!!)
+                writer.writeInt(ngKeys?.size ?: 0)
+                ngKeys?.forEach { writer.writeByteArray(it) }
+                writer.writeInt(ngDecryptTables?.size ?: 0)
+                ngDecryptTables?.forEach { table ->
+                    writer.writeInt(table.size)
+                    table.forEach { row ->
+                        writer.writeInt(row.size)
+                        row.forEach { writer.writeUInt(it) }
+                    }
+                }
+                cacheFile.writeBytes(writer.toByteArray())
+            }
+        } catch (e: Exception) {
+            log("Failed to save key cache: ${e.message}")
+        }
+    }
+
+    private fun getCacheFile(): File {
+        val dir = cacheDir ?: throw IllegalStateException("Cache directory not set. Call GtaKeys.setCacheDir() first.")
+        return File(dir, CACHE_FILENAME)
     }
 
     /** Called by the crypto layer when NG material is needed. */

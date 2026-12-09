@@ -84,6 +84,15 @@ class DataReader(
         }
         return String(out.toByteArray(), StandardCharsets.UTF_8)
     }
+
+    fun readBoolean(): Boolean = readByte() != 0
+
+    fun readByteArray(): ByteArray {
+        val len = readInt32()
+        return readBytes(len)
+    }
+
+    fun readUInt(): UInt = readUInt32()
 }
 
 /** In-memory writer with C#-style little-endian scalar primitives. */
@@ -113,6 +122,15 @@ class DataWriter(
         for (c in value) writeByte(c.code and 0xFF)
         writeByte(0)
     }
+
+    fun writeBoolean(value: Boolean) = writeByte(if (value) 1 else 0)
+
+    fun writeByteArray(value: ByteArray) {
+        writeInt32(value.size)
+        writeBytes(value)
+    }
+
+    fun writeUInt(value: UInt) = writeUInt32(value)
 
     fun toByteArray(): ByteArray = out.toByteArray()
 
