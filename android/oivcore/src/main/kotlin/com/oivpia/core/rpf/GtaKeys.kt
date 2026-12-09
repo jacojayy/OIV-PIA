@@ -97,7 +97,7 @@ object GtaKeys {
                     searchHashes(exe, listOf(aes))
                     pcAesKey = aes.found
                         ?: throw IOException("AES key not found in the game executable")
-                loadedRoot = gameFs.rootLabel
+                    loadedRoot = gameFs.rootLabel
                 }
                 log("Complete.")
                 saveCache(gameFs.rootLabel)
@@ -141,7 +141,10 @@ object GtaKeys {
         }
     }
 
-    /** Load cached keys if available and valid for this game folder. */
+    /**
+     * Load cached keys if available and valid for this game folder.
+     * A cache may hold the AES key only (NG material not scanned yet).
+     */
     private fun tryLoadCache(rootLabel: String): Boolean {
         val cacheFile = getCacheFile()
         if (!cacheFile.exists()) return false
@@ -158,26 +161,36 @@ object GtaKeys {
             if (cachedGen9 != gen9) return false
 
             // AES key
-            pcAesKey = reader.readByteArray()
-            loadedRoot = rootLabel
+            val aes = reader.readByteArray()
+            if (aes.isEmpty()) return false
 
-            // PC LUT
-            pcLut = reader.readByteArray()
-
-            // NG keys
-            val ngKeyCount = reader.readInt32()
-            ngKeys = Array(ngKeyCount) { reader.readByteArray() }
-
-            // NG decrypt tables
-            val tableCount = reader.readInt32()
-            ngDecryptTables = Array(tableCount) { i ->
-                val rowCount = reader.readInt32()
-                Array(rowCount) { j ->
-                    val colCount = reader.readInt32()
-                    UIntArray(colCount) { k -> reader.readUInt() }
+            // PC LUT + NG material (optional)
+            val hasNg = reader.readBoolean()
+            val lut = if (hasNg) reader.readByteArray() else null
+            val keys = if (hasNg) {
+                val count = reader.readInt32()
+                Array(count) { reader.readByteArray() }
+            } else {
+                null
+            }
+            val tables = if (hasNg) {
+                val tableCount = reader.readInt32()
+                Array(tableCount) {
+                    val rowCount = reader.readInt32()
+                    Array(rowCount) {
+                        val colCount = reader.readInt32()
+                        UIntArray(colCount) { reader.readUInt() }
+                    }
                 }
+            } else {
+                null
             }
 
+            pcAesKey = aes
+            pcLut = lut
+            ngKeys = keys
+            ngDecryptTables = tables
+            loadedRoot = rootLabel
             true
         } catch (e: Exception) {
             false
@@ -186,7 +199,12 @@ object GtaKeys {
 
     /** Save found keys to cache file. */
     private fun saveCache(rootLabel: String) {
-        if (pcAesKey == null) return
+        val aes = pcAesKey ?: return
+        val lut = pcLut
+        val keys = ngKeys
+        val tables = ngDecryptTables
+        val hasNg = lut != null && keys != null && tables != null
+
         try {
             val cacheFile = getCacheFile()
             cacheFile.parentFile?.mkdirs()
@@ -194,16 +212,19 @@ object GtaKeys {
             writer.writeInt32(CACHE_VERSION)
             writer.writeString(rootLabel)
             writer.writeBoolean(gen9)
-            writer.writeByteArray(pcAesKey!!)
-            writer.writeByteArray(pcLut!!)
-            writer.writeInt32(ngKeys?.size ?: 0)
-            ngKeys?.forEach { writer.writeByteArray(it) }
-            writer.writeInt32(ngDecryptTables?.size ?: 0)
-            ngDecryptTables?.forEach { table ->
-                writer.writeInt32(table.size)
-                table.forEach { row ->
-                    writer.writeInt32(row.size)
-                    row.forEach { writer.writeUInt(it) }
+            writer.writeByteArray(aes)
+            writer.writeBoolean(hasNg)
+            if (hasNg) {
+                writer.writeByteArray(lut)
+                writer.writeInt32(keys.size)
+                keys.forEach { writer.writeByteArray(it) }
+                writer.writeInt32(tables.size)
+                tables.forEach { table ->
+                    writer.writeInt32(table.size)
+                    table.forEach { row ->
+                        writer.writeInt32(row.size)
+                        row.forEach { writer.writeUInt(it) }
+                    }
                 }
             }
             cacheFile.writeBytes(writer.toByteArray())
@@ -215,37 +236,6 @@ object GtaKeys {
     private fun getCacheFile(): File {
         val dir = cacheDir ?: throw IllegalStateException("Cache directory not set. Call GtaKeys.setCacheDir() first.")
         return File(dir, CACHE_FILENAME)
-    }
-
-    /** Called by the crypto layer when NG material is needed. */
-    internal fun ensureNgLoaded() {
-        if (ngKeys != null && ngDecryptTables != null && pcLut != null) return
-        synchronized(lock) {
-            if (ngKeys != null && ngDecryptTables != null && pcLut != null) return
-            val fs = gameFs ?: throw IllegalStateException(
-                "NG keys are not loaded. Call GtaKeys.loadFromPath(gameFs, gen9, log) first.")
-            log("Searching for NG keys and decryption tables...")
-            openGameExe(fs, gen9).use { exe ->
-                val lut = HashSpec(GtaKeyHashes.PC_LUT_HASH, 256)
-                val keys = GtaKeyHashes.PC_NG_KEY_HASHES.map { HashSpec(it, 272) }
-                val tabs = GtaKeyHashes.PC_NG_DECRYPT_TABLE_HASHES.map { HashSpec(it, 1024) }
-                searchHashes(exe, listOf(lut) + keys + tabs)
-
-                pcLut = lut.found ?: throw IOException("NG hash LUT not found in the game executable")
-                ngKeys = keys.map { it.found ?: throw IOException("An NG key was not found in the game executable") }
-                    .toTypedArray()
-                val rawTables = tabs.map {
-                    it.found ?: throw IOException("An NG decryption table was not found in the game executable")
-                }
-                if (rawTables.size != 17 * 16) throw IOException("Unexpected NG decryption table count")
-
-                // CodeWalker: PC_NG_DECRYPT_TABLES[i][j] = tabs[j + 16 * i]
-                ngDecryptTables = Array(17) { i ->
-                    Array(16) { j -> asUIntArray(rawTables[j + 16 * i]) }
-                }
-            }
-            log("NG keys loaded.")
-        }
     }
 
     private fun asUIntArray(bytes: ByteArray): UIntArray {
